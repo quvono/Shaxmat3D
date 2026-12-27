@@ -59,8 +59,8 @@ function start(level) {
   try { me = localStorage.botColor === "w" ? "b" : "w"; localStorage.botColor = me; }
   catch { me = me === "w" ? "b" : "w"; }
   ws = { send(text) {
-    const { from, to } = JSON.parse(text);
-    try { game.move({ from, to, promotion: "q" }); } catch { return; }
+    const { from, to, promotion = "q" } = JSON.parse(text);
+    try { game.move({ from, to, promotion }); } catch { return; }
     setTimeout(show);
     if (!game.isGameOver()) timer = setTimeout(reply, 300);
   } };
