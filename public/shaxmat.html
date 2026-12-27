@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shaxmat</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  body{margin:0;padding:12px 8px;background:#fff;color:#111;font:16px system-ui,sans-serif;text-align:center;overflow-x:hidden}
+  #board{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,480px);margin:16px auto;aspect-ratio:1;border:6px solid #111;}
+  .sq{border:0;padding:0;font-size:min(9vw,44px);line-height:1;aspect-ratio:1;background:#e9e7e1;color:#111}
+  .dark{background:#6f8f80}
+  .sel{background:#e3b23c}
+  .w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 2px #000}
+  .act{margin:4px;min-height:40px;padding:12px 18px;border:0;border-radius:8px;background:#e3b23c;color:#111;font-size:16px}
+  /* 3D doska 2D doska kengligidan chiqmasin */
+  canvas{display:block;box-sizing:border-box;width:100%!important;height:auto!important;max-width:min(calc(100vw - 16px),480px)!important;margin:0 auto;grid-column:1/-1}
+  #board:has(canvas){display:block;aspect-ratio:auto;border:0;margin:12px auto}
+</style>
+</head>
+<body>
+<div id="status">Ulanmoqda...</div>
+<div id="board"></div>
+<button class="act" id="find">🎲 Raqib qidirish</button>
+<button class="act" id="invite">Do‘stni taklif qilish</button>
+<button class="act" id="rematch" hidden>🔁 Qayta o‘ynash</button>
+<button class="act" id="again">Yangi o‘yin</button>
+<script src="profile.js"></script>
+<script>
+const BOT = "Shaxmat3D_bot"; // botingiz username'i, @ belgisisiz
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); tg?.setHeaderColor?.("#ffffff"); tg?.setBackgroundColor?.("#ffffff");
+const rand = () => Math.random().toString(36).slice(2, 10);
+let id;
+try { id = localStorage.id || (localStorage.id = rand() + rand()); } catch { id = rand() + rand(); }
+const q = new URLSearchParams(location.search);
+const room = q.get("room") || tg?.initDataUnsafe?.start_param || rand();
+if (!q.get("room")) { q.set("room", room); history.replaceState(null, "", "?" + q + location.hash); }
+
+const glyph = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟\uFE0E" };
+let ws, state, selected;
+const board = document.getElementById("board");
+const statusEl = document.getElementById("status");
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?room=${room}&id=${id}${window.myQuery}`);
+  ws.onmessage = e => { state = JSON.parse(e.data); selected = null; draw(); };
+  ws.onclose = () => { statusEl.textContent = "Aloqa uzildi, qayta ulanmoqda..."; setTimeout(connect, 2000); };
+}
+
+function draw() {
+  const cells = state.fen.split(" ")[0].replaceAll("/", "").replace(/\d/g, n => ".".repeat(n)).split("");
+  const order = [...cells.keys()];
+  if (state.you === "b") order.reverse();
+  board.innerHTML = "";
+  for (const i of order) {
+    const name = "abcdefgh"[i % 8] + (8 - Math.floor(i / 8));
+    const piece = cells[i] === "." ? "" : cells[i];
+    const color = piece && (piece === piece.toUpperCase() ? "w" : "b");
+    const el = document.createElement("button");
+    el.className = `sq ${(i + Math.floor(i / 8)) % 2 ? "dark" : ""} ${color === "w" ? "w" : ""} ${selected === name ? "sel" : ""}`;
+    el.textContent = piece ? glyph[piece.toLowerCase()] : "";
+    el.setAttribute("aria-label", name);
+    el.onclick = () => {
+      if (state.turn !== state.you) return;
+      if (color === state.you) selected = name;
+      else if (selected) { ws.send(JSON.stringify({ from: selected, to: name })); selected = null; }
+      draw();
+    };
+    board.append(el);
+  }
+  const rematch = document.getElementById("rematch");
+  rematch.hidden = !(ws instanceof WebSocket && state.you && state.players === 2);
+  rematch.textContent = !state.rematch ? "🔁 Qayta o‘ynash" : state.rematch === state.you ? "So‘rov yuborildi" : "🔁 Rozi bo‘lish";
+  const online = ws instanceof WebSocket;
+  showPlayers(!online ? { name: "Bot" } : state.you && state.players === 2 ? state.opp || {} : null,
+    state.mate || state.draw || state.players < 2 || !state.you ? null : state.turn === state.you ? "me" : "opp");
+  statusEl.textContent =
+    state.mate ? (state.turn === state.you ? "Mot. Siz yutqazdingiz" : state.you ? "Mot. Siz yutdingiz!" : "Mot") :
+    state.draw ? "Durang" :
+    state.players < 2 ? "Do‘stingizni kutyapmiz" :
+    !state.you ? "Siz tomoshabinsiz" :
+    (state.turn === state.you ? "Sizning navbatingiz" : "Raqib o‘ylayapti") + (state.check ? " (shoh!)" : "");
+}
+
+document.getElementById("invite").onclick = () => {
+  const link = tg?.initData ? `https://t.me/${BOT}?startapp=${room}` : location.origin + "/?room=" + room;
+  const share = "https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent("Shaxmat o‘ynaymizmi?");
+  tg?.initData ? tg.openTelegramLink(share) : window.open(share);
+};
+document.getElementById("rematch").onclick = () => ws.send(JSON.stringify({ restart: true }));
+document.getElementById("again").onclick = () => { location.search = "?room=" + rand(); };
+// tasodifiy raqib qidirish
+const find = document.getElementById("find");
+let finder;
+const idle = () => { finder = null; find.textContent = "🎲 Raqib qidirish"; };
+find.onclick = () => {
+  if (finder) { finder.onclose = null; finder.close(); return idle(); }
+  finder = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/match?id=${id}`);
+  find.textContent = "Qidirilmoqda... (bekor qilish)";
+  finder.onmessage = e => { const { room: code } = JSON.parse(e.data); finder.onclose = null; idle(); location.finder = "?room=" + code; };
+  finder.onclose = idle;
+};
+connect();
+</script>
+<script type="module" src="bot.js"></script>
+<script type="module" src="board3d.js"></script>
+<script type="module" src="extras.js"></script>
+<script type="module" src="more.js"></script>
+</body>
+</html>
