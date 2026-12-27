@@ -86,7 +86,7 @@ new GLTFLoader().load("chess.glb", gltf => {
   const render = () => {
     // burchakka burilganda doska ekrandan chiqib ketmasin
     const a = controls.getAzimuthalAngle();
-    camera.zoom = 1 / (Math.abs(Math.sin(a)) + Math.abs(Math.cos(a)));
+    camera.zoom = 1.2 / (Math.abs(Math.sin(a)) + Math.abs(Math.cos(a)));
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   };
@@ -94,7 +94,7 @@ new GLTFLoader().load("chess.glb", gltf => {
 
   // boshlang‘ich qulay burchak
   const home = () => {
-    camera.position.set(0, 0.82, lastSide * 0.48);
+    camera.position.set(0, 0.92, lastSide * 0.3);
     controls.update();
     render();
   };
