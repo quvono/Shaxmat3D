@@ -47,6 +47,25 @@ function connect() {
   ws.onclose = () => { statusEl.textContent = "Aloqa uzildi, qayta ulanmoqda..."; setTimeout(connect, 2000); };
 }
 
+function choose(send) {
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.6)";
+  for (const [type, label] of [["q", "Farzin"], ["r", "Rux"], ["b", "Fil"], ["n", "Ot"]]) {
+    const button = document.createElement("button");
+    button.className = "act";
+    button.style.cssText = "width:220px;font-size:22px!important";
+    button.textContent = glyph[type] + " " + label;
+    button.onclick = () => { box.remove(); send(type); };
+    box.append(button);
+  }
+  const cancel = document.createElement("button");
+  cancel.className = "act";
+  cancel.textContent = "Bekor qilish";
+  cancel.onclick = () => box.remove();
+  box.append(cancel);
+  document.body.append(box);
+}
+
 function draw() {
   const cells = state.fen.split(" ")[0].replaceAll("/", "").replace(/\d/g, n => ".".repeat(n)).split("");
   const order = [...cells.keys()];
@@ -63,7 +82,15 @@ function draw() {
     el.onclick = () => {
       if (state.turn !== state.you) return;
       if (color === state.you) selected = name;
-      else if (selected) { ws.send(JSON.stringify({ from: selected, to: name })); selected = null; }
+      else if (selected) {
+        const from = selected;
+        const send = promotion => ws.send(JSON.stringify({ from, to: name, promotion }));
+        // piyoda oxirgi qatorga yetsa, dona tanlanadi
+        const pawn = cells[(8 - from[1]) * 8 + "abcdefgh".indexOf(from[0])].toLowerCase() === "p";
+        if (pawn && (name[1] === "8" || name[1] === "1") && window.hints?.moves.some(m => m.to === name)) choose(send);
+        else send();
+        selected = null;
+      }
       draw();
     };
     board.append(el);
