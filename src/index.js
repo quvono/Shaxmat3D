@@ -6,6 +6,11 @@ export default {
   fetch(req, env) {
     const url = new URL(req.url);
     const room = url.searchParams.get("room");
+    if (url.pathname === "/match") {
+      // tasodifiy raqib: har bir o‘yin uchun bitta navbat
+      const lobby = url.searchParams.get("game") === "sh" ? "lobby:sh" : "lobby";
+      return env.ROOM.get(env.ROOM.idFromName(lobby)).fetch(req);
+    }
     if (url.pathname === "/ws" && /^[a-z0-9]{6,20}$/.test(room || ""))
       {
       // shashka xonalari shaxmatnikidan alohida
@@ -23,6 +28,7 @@ export class Room extends DurableObject {
     const id = params.get("id");
     const sh = params.get("game") === "sh";
     if (!id) return new Response("id kerak", { status: 400 });
+    if (new URL(req.url).pathname === "/match") return this.match(id);
     const seats = (await this.ctx.storage.get("seats")) || [];
     if (!seats.includes(id) && seats.length < 2) {
       seats.push(id);
@@ -32,6 +38,21 @@ export class Room extends DurableObject {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ color: ["w", "b"][seats.indexOf(id)] || null, sh });
     await this.broadcast();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  match(id) {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ lobby: true, id });
+    const other = this.ctx.getWebSockets().find(ws =>
+      ws !== server && ws.readyState === 1 && ws.deserializeAttachment().id !== id);
+    if (other) {
+      const found = JSON.stringify({ room: crypto.randomUUID().replaceAll("-", "").slice(0, 12) });
+      for (const ws of [other, server]) {
+        try { ws.send(found); ws.close(1000); } catch {}
+      }
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -106,7 +127,8 @@ export class Room extends DurableObject {
   }
 
   async webSocketMessage(ws, text) {
-    const { color, sh } = ws.deserializeAttachment();
+    const { color, sh, lobby } = ws.deserializeAttachment();
+    if (lobby) return;
     if (sh) return this.moveSh(color, text);
     const game = await this.load();
     const seats = (await this.ctx.storage.get("seats")) || [];
