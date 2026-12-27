@@ -7,7 +7,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   body{margin:0;padding:16px;background:#1d2b27;color:#f1efe8;font:16px system-ui,sans-serif;text-align:center}
-  #board{box-sizing:border-box;display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,480px);margin:12px auto;aspect-ratio:1;border:6px solid #111}
+  #board{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,480px);margin:12px auto;aspect-ratio:1;border:6px solid #111}
   .sq{border:0;padding:0;font-size:min(9vw,44px);line-height:1;aspect-ratio:1;background:#e9e7e1;color:#111}
   .dark{background:#6f8f80}
   .sel{background:#e3b23c}
@@ -79,5 +79,6 @@ document.getElementById("again").onclick = () => { location.search = "?room=" + 
 connect();
 </script>
 <script type="module" src="bot.js"></script>
+<script type="module" src="board3d.js"></script>
 </body>
 </html>
