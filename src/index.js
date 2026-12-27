@@ -34,6 +34,15 @@ export class Room extends DurableObject {
       seats.push(id);
       await this.ctx.storage.put("seats", seats);
     }
+    const seat = seats.indexOf(id);
+    if (seat >= 0) {
+      // raqibga ko‘rsatiladigan ism va rasm
+      const photo = params.get("photo") || "";
+      await this.ctx.storage.put("p:" + "wb"[seat], {
+        name: (params.get("name") || "").slice(0, 64),
+        photo: photo.startsWith("https://") && photo.length <= 500 ? photo : ""
+      });
+    }
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ color: ["w", "b"][seats.indexOf(id)] || null, sh });
@@ -66,13 +75,18 @@ export class Room extends DurableObject {
     return (await this.ctx.storage.get("sh")) || { board: shStart(), turn: 1 };
   }
 
+  async profiles() {
+    return { w: await this.ctx.storage.get("p:b"), b: await this.ctx.storage.get("p:w") };
+  }
+
   async broadcastSh() {
+    const opp = await this.profiles();
     const game = await this.loadSh();
     const seats = (await this.ctx.storage.get("seats")) || [];
     for (const ws of this.ctx.getWebSockets()) {
       const { color } = ws.deserializeAttachment();
       try {
-        ws.send(JSON.stringify({ ...game, players: seats.length, you: color === "w" ? 1 : color === "b" ? -1 : 0 }));
+        ws.send(JSON.stringify({ ...game, opp: opp[color], players: seats.length, you: color === "w" ? 1 : color === "b" ? -1 : 0 }));
       } catch {}
     }
   }
@@ -115,10 +129,11 @@ export class Room extends DurableObject {
     const game = await this.load();
     const seats = (await this.ctx.storage.get("seats")) || [];
     const rematch = (await this.ctx.storage.get("rematch")) || null;
+    const opp = await this.profiles();
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.send(JSON.stringify({
-          rematch, fen: game.fen(), turn: game.turn(), players: seats.length,
+          opp: opp[ws.deserializeAttachment().color], rematch, fen: game.fen(), turn: game.turn(), players: seats.length,
           you: ws.deserializeAttachment().color,
           check: game.inCheck(), mate: game.isCheckmate(), draw: game.isDraw()
         }));
