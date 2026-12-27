@@ -46,6 +46,17 @@ new GLTFLoader().load("chess.glb", gltf => {
     for (const [c, color] of [["w", "white"], ["b", "black"]])
       templates[c + t] = gltf.scene.getObjectByName(`piece_${n}_${color}_01`) || gltf.scene.getObjectByName(`piece_${n}_${color}`);
 
+  // qora kataklar yashil: qora donalar ajralib turadi
+  const darkGeo = new THREE.PlaneGeometry(S, S), darkMat = new THREE.MeshBasicMaterial({ color: 0x6f8f80 });
+  for (let file = 0; file < 8; file++)
+    for (let rank = 0; rank < 8; rank++) {
+      if ((file + rank) % 2) continue;
+      const tile = new THREE.Mesh(darkGeo, darkMat);
+      tile.rotation.x = -Math.PI / 2;
+      tile.position.set((3.5 - file) * S, TOP + 0.0001, (rank - 3.5) * S);
+      scene.add(tile);
+    }
+
   const pieces = new THREE.Group();
   const mark = new THREE.Mesh(new THREE.PlaneGeometry(S, S),
     new THREE.MeshBasicMaterial({ color: 0xe3b23c, transparent: true, opacity: 0.7 }));

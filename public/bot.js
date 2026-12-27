@@ -1,7 +1,7 @@
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 
 const val = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-let game, depth, timer;
+let game, depth, timer, me = "w";
 board.style.boxSizing = "border-box";
 
 function score(g) {
@@ -29,7 +29,7 @@ function search(g, d, a, b) {
 }
 
 function show() {
-  state = { fen: game.fen(), turn: game.turn(), you: "w", players: 2,
+  state = { fen: game.fen(), turn: game.turn(), you: me, players: 2,
     check: game.inCheck(), mate: game.isCheckmate(), draw: game.isDraw() };
   selected = null;
   draw();
@@ -52,6 +52,9 @@ function start(level) {
   if (ws instanceof WebSocket) { ws.onclose = ws.onmessage = null; ws.close(); }
   game = new Chess();
   depth = level;
+  // har yangi o‘yinda rang almashadi
+  try { me = localStorage.botColor === "w" ? "b" : "w"; localStorage.botColor = me; }
+  catch { me = me === "w" ? "b" : "w"; }
   ws = { send(text) {
     const { from, to } = JSON.parse(text);
     try { game.move({ from, to, promotion: "q" }); } catch { return; }
@@ -59,6 +62,7 @@ function start(level) {
     if (!game.isGameOver()) timer = setTimeout(reply, 300);
   } };
   show();
+  if (me === "b") timer = setTimeout(reply, 500);
 }
 
 const bar = document.createElement("div");

@@ -6,7 +6,7 @@
 <title>Shashka</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  body{margin:0;padding:12px 8px;background:#fff;color:#111;font:16px system-ui,sans-serif;text-align:center}
+  body{margin:0;padding:12px 8px;background:#c5d1cb;color:#111;font:16px system-ui,sans-serif;text-align:center}
   #board{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,480px);margin:12px auto;border:6px solid #111}
   .sq{aspect-ratio:1;min-width:0;border:0;padding:8%;background:#e9e7e1}
   .dark{background:#6f8f80}
@@ -31,8 +31,8 @@
 <script src="profile.js"></script>
 <script type="module">
 import { moves, apply, search, start } from "./draughts.js";
-const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); tg?.setHeaderColor?.("#ffffff"); tg?.setBackgroundColor?.("#ffffff");
-let board, turn, vsBot = true, picked = [], timer;
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); tg?.setHeaderColor?.("#c5d1cb"); tg?.setBackgroundColor?.("#c5d1cb");
+let board, turn, vsBot = true, picked = [], timer, me = 1, prevColor = -1;
 let last = [], past = [], ask = false, canUndo = false, rematch = null, opp = null;
 // onlayn o‘yin
 const BOT = "Shaxmat3D_bot";
@@ -49,7 +49,14 @@ function reset(bot) {
   leave(); room = null;
   vsBot = bot; turn = 1; picked = []; last = []; past = [];
   board = start();
+  me = 1;
+  if (bot) {
+    // har yangi o‘yinda rang almashadi
+    try { me = localStorage.shColor === "1" ? -1 : 1; localStorage.shColor = me; }
+    catch { me = prevColor = -prevColor; }
+  }
   draw();
+  if (bot && me === -1) timer = setTimeout(botMove, 500);
 }
 function online(code) {
   leave(); room = code; vsBot = false; picked = []; you = 0; players = 0;
@@ -70,12 +77,12 @@ function play(m) {
   board = apply(board, m); turn = -turn; picked = [];
   tg?.HapticFeedback?.impactOccurred(m.caps.length ? "heavy" : "light");
   draw();
-  if (vsBot && turn === -1) timer = setTimeout(botMove, 400);
+  if (vsBot && turn !== me) timer = setTimeout(botMove, 400);
 }
 function botMove() {
   let best = -Infinity, choice;
-  for (const m of moves(board, -1)) {
-    const s = -search(apply(board, m), 1, 4, -Infinity, Infinity) + Math.random() * 0.1;
+  for (const m of moves(board, -me)) {
+    const s = -search(apply(board, m), me, 4, -Infinity, Infinity) + Math.random() * 0.1;
     if (s > best) { best = s; choice = m; }
   }
   if (choice) play(choice);
@@ -89,7 +96,7 @@ function draw() {
   if (picked.length > 1) { shown[picked.at(-1)] = shown[picked[0]]; shown[picked[0]] = 0; }
   el.innerHTML = "";
   const order = [...shown.keys()];
-  if (room && you === -1) order.reverse();
+  if ((room ? you : me) === -1) order.reverse();
   order.forEach(i => {
     const p = shown[i];
     const sq = document.createElement("button");
@@ -98,7 +105,7 @@ function draw() {
       (picked.at(-1) === i ? " sel" : targets.includes(i) ? " hint" : "");
     if (p) sq.innerHTML = `<span class="p ${p > 0 ? "w" : "b"}">${Math.abs(p) === 2 ? "♛" : ""}</span>`;
     sq.onclick = () => {
-      if (vsBot && turn === -1) return;
+      if (vsBot && turn !== me) return;
       if (room && (players < 2 || turn !== you)) return;
       if (targets.includes(i)) {
         picked.push(i);
@@ -112,13 +119,13 @@ function draw() {
   const undo = document.getElementById("undo");
   // onlaynda raqib rozi bo‘lsagina qaytariladi
   undo.textContent = !room || !ask ? "↩ Qaytarish" : turn === you ? "↩ Rozi bo‘lish" : "So‘rov yuborildi";
-  undo.disabled = room ? !you || !canUndo || (ask ? turn !== you : turn === you) : !past.length;
+  undo.disabled = room ? !you || !canUndo || (ask ? turn !== you : turn === you) : !past.some(p => !vsBot || p.turn === me);
   undo.style.opacity = undo.disabled ? 0.5 : 1;
   const again = document.getElementById("rematch");
   again.hidden = !(room && you && players === 2);
   again.textContent = !rematch ? "🔁 Qayta o‘ynash" : rematch === (you === 1 ? "w" : "b") ? "So‘rov yuborildi" : "🔁 Rozi bo‘lish";
   showPlayers(room ? (you && players === 2 ? opp || {} : null) : { name: vsBot ? "Bot" : "Raqib" },
-    !list.length || (room && (players < 2 || !you)) ? null : turn === (room ? you : 1) ? "me" : "opp");
+    !list.length || (room && (players < 2 || !you)) ? null : turn === (room ? you : me) ? "me" : "opp");
   status.textContent = room && players < 2 ? "Do‘stingizni kutyapmiz" : !list.length ? (turn === 1 ? "Qoralar yutdi" : "Oqlar yutdi") :
     (turn === 1 ? "Oqlar yuradi" : "Qoralar yuradi") + (list[0].caps.length ? " (urish majburiy)" : "") +
     (room ? (turn === you ? " · siz" : you ? " · raqib" : " · tomoshabin") : "");
@@ -128,7 +135,7 @@ document.getElementById("undo").onclick = () => {
   clearTimeout(timer);
   let s;
   // bot bilan: o‘zingizning oxirgi yurishingizgacha qaytadi
-  do s = past.pop(); while (vsBot && s.turn !== 1 && past.length);
+  do s = past.pop(); while (vsBot && s.turn !== me && past.length);
   ({ board, turn, last } = s); picked = []; draw();
 };
 document.getElementById("rematch").onclick = () => ws.send(JSON.stringify({ restart: true }));

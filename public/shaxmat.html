@@ -6,7 +6,7 @@
 <title>Shaxmat</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  body{margin:0;padding:12px 8px;background:#fff;color:#111;font:16px system-ui,sans-serif;text-align:center;overflow-x:hidden}
+  body{margin:0;padding:12px 8px;background:#c5d1cb;color:#111;font:16px system-ui,sans-serif;text-align:center;overflow-x:hidden}
   #board{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,480px);margin:16px auto;aspect-ratio:1;border:6px solid #111;}
   .sq{border:0;padding:0;font-size:min(9vw,44px);line-height:1;aspect-ratio:1;background:#e9e7e1;color:#111}
   .dark{background:#6f8f80}
@@ -28,7 +28,7 @@
 <script src="profile.js"></script>
 <script>
 const BOT = "Shaxmat3D_bot"; // botingiz username'i, @ belgisisiz
-const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); tg?.setHeaderColor?.("#ffffff"); tg?.setBackgroundColor?.("#ffffff");
+const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); tg?.setHeaderColor?.("#c5d1cb"); tg?.setBackgroundColor?.("#c5d1cb");
 const rand = () => Math.random().toString(36).slice(2, 10);
 let id;
 try { id = localStorage.id || (localStorage.id = rand() + rand()); } catch { id = rand() + rand(); }

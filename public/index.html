@@ -18,7 +18,7 @@
 })();
 </script>
 <style>
-  body{margin:0;padding:24px 16px;background:#fff;color:#111;font:16px system-ui,sans-serif;text-align:center}
+  body{margin:0;padding:24px 16px;background:#c5d1cb;color:#111;font:16px system-ui,sans-serif;text-align:center}
   #me{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600}
   #me img{width:56px;height:56px;border-radius:50%;object-fit:cover}
   button{display:block;width:100%;max-width:360px;margin:16px auto;padding:28px;border:0;border-radius:16px;background:#e3b23c;color:#111;font-size:24px;font-weight:600}
@@ -31,7 +31,7 @@
 <button id="draughts">⛂ Shashka</button>
 <script>
 const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
-tg?.setHeaderColor?.("#ffffff"); tg?.setBackgroundColor?.("#ffffff");
+tg?.setHeaderColor?.("#c5d1cb"); tg?.setBackgroundColor?.("#c5d1cb");
 const user = tg?.initDataUnsafe?.user;
 if (user) {
   const me = document.getElementById("me");
