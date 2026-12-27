@@ -31,6 +31,7 @@ if (p.startsWith("d_") && !new URLSearchParams(location.search).get("room"))
 <button class="act" id="invite">Do‘stni taklif qilish</button>
 <button class="act" id="rematch" hidden>🔁 Qayta o‘ynash</button>
 <button class="act" id="again">Yangi o‘yin</button>
+<script src="profile.js"></script>
 <script>
 const BOT = "Shaxmat3D_bot"; // botingiz username'i, @ belgisisiz
 const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
@@ -47,7 +48,7 @@ const board = document.getElementById("board");
 const statusEl = document.getElementById("status");
 
 function connect() {
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?room=${room}&id=${id}`);
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?room=${room}&id=${id}${window.myQuery}`);
   ws.onmessage = e => { state = JSON.parse(e.data); selected = null; draw(); };
   ws.onclose = () => { statusEl.textContent = "Aloqa uzildi, qayta ulanmoqda..."; setTimeout(connect, 2000); };
 }
@@ -76,6 +77,9 @@ function draw() {
   const rematch = document.getElementById("rematch");
   rematch.hidden = !(ws instanceof WebSocket && state.you && state.players === 2);
   rematch.textContent = !state.rematch ? "🔁 Qayta o‘ynash" : state.rematch === state.you ? "So‘rov yuborildi" : "🔁 Rozi bo‘lish";
+  const online = ws instanceof WebSocket;
+  showPlayers(!online ? { name: "Bot" } : state.you && state.players === 2 ? state.opp || {} : null,
+    state.mate || state.draw || state.players < 2 || !state.you ? null : state.turn === state.you ? "me" : "opp");
   statusEl.textContent =
     state.mate ? (state.turn === state.you ? "Mot. Siz yutqazdingiz" : state.you ? "Mot. Siz yutdingiz!" : "Mot") :
     state.draw ? "Durang" :
@@ -108,6 +112,5 @@ connect();
 <script type="module" src="board3d.js"></script>
 <script type="module" src="extras.js"></script>
 <script type="module" src="more.js"></script>
-<script type="module" src="profile.js"></script>
 </body>
 </html>

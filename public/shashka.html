@@ -28,11 +28,12 @@
 <button class="act" id="find">🎲 Raqib qidirish</button>
 <button class="act" id="friend">Do‘stni taklif qilish</button>
 <button class="act" id="chess">♟ Shaxmat</button>
+<script src="profile.js"></script>
 <script type="module">
 import { moves, apply, search, start } from "./draughts.js";
 const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
 let board, turn, vsBot = true, picked = [], timer;
-let last = [], past = [], ask = false, canUndo = false, rematch = null;
+let last = [], past = [], ask = false, canUndo = false, rematch = null, opp = null;
 // onlayn o‘yin
 const BOT = "Shaxmat3D_bot";
 const rand = () => Math.random().toString(36).slice(2, 10);
@@ -52,13 +53,13 @@ function reset(bot) {
 }
 function online(code) {
   leave(); room = code; vsBot = false; picked = []; you = 0; players = 0;
-  board = start(); turn = 1; last = []; ask = canUndo = false; rematch = null; draw();
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?game=sh&room=${room}&id=${id}`);
+  board = start(); turn = 1; last = []; ask = canUndo = false; rematch = null; opp = null; draw();
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?game=sh&room=${room}&id=${id}${window.myQuery}`);
   ws.onmessage = e => {
     const s = JSON.parse(e.data);
     if (s.turn !== turn) tg?.HapticFeedback?.impactOccurred("light");
     ({ board, turn, you, players } = s); picked = [];
-    last = s.last || []; ask = !!s.ask; canUndo = !!s.prev; rematch = s.rematch || null; draw();
+    last = s.last || []; ask = !!s.ask; canUndo = !!s.prev; rematch = s.rematch || null; opp = s.opp || null; draw();
   };
   ws.onclose = () => { status.textContent = "Aloqa uzildi, qayta ulanmoqda..."; timer = setTimeout(online, 2000, code); };
 }
@@ -116,6 +117,8 @@ function draw() {
   const again = document.getElementById("rematch");
   again.hidden = !(room && you && players === 2);
   again.textContent = !rematch ? "🔁 Qayta o‘ynash" : rematch === (you === 1 ? "w" : "b") ? "So‘rov yuborildi" : "🔁 Rozi bo‘lish";
+  showPlayers(room ? (you && players === 2 ? opp || {} : null) : { name: vsBot ? "Bot" : "Raqib" },
+    !list.length || (room && (players < 2 || !you)) ? null : turn === (room ? you : 1) ? "me" : "opp");
   status.textContent = room && players < 2 ? "Do‘stingizni kutyapmiz" : !list.length ? (turn === 1 ? "Qoralar yutdi" : "Oqlar yutdi") :
     (turn === 1 ? "Oqlar yuradi" : "Qoralar yuradi") + (list[0].caps.length ? " (urish majburiy)" : "") +
     (room ? (turn === you ? " · siz" : you ? " · raqib" : " · tomoshabin") : "");
@@ -153,6 +156,5 @@ const param = tg?.initDataUnsafe?.start_param || "";
 const code = new URLSearchParams(location.search).get("room") || (param.startsWith("d_") ? param.slice(2) : null);
 code ? online(code) : reset(true);
 </script>
-<script type="module" src="profile.js"></script>
 </body>
 </html>
