@@ -100,12 +100,12 @@ new GLTFLoader().load("chess.glb", gltf => {
   };
 
   // k: 0 dan 1 gacha
-  function animate(step, done, ms = 260) {
-    tweens.push({ step, done, ms, start: performance.now() });
+  function animate(step, done, ms = 260, ease = true) {
+    tweens.push({ step, done, ms, ease, start: performance.now() });
     renderer.setAnimationLoop(now => {
       tweens = tweens.filter(t => {
         const k = Math.min(Math.max((now - t.start) / t.ms, 0), 1);
-        t.step(k * k * (3 - 2 * k));
+        t.step(t.ease ? k * k * (3 - 2 * k) : k);
         if (k < 1) return true;
         t.done?.();
         return false;
@@ -125,8 +125,101 @@ new GLTFLoader().load("chess.glb", gltf => {
     });
   }
 
+  // Urib yeyish: yaqinlashish, qulochkashlash, zarba
+  let battle = null;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const sparkGeo = new THREE.SphereGeometry(S * 0.07, 8, 6);
+  const sparkMats = [0xffb020, 0xff5a2a, 0xffffff].map(color => new THREE.MeshBasicMaterial({ color }));
+  // har bir donaning o‘z uslubi: sakrash balandligi, aylanish, zarbalar soni
+  const styles = {
+    p: { jump: 0.02, spin: 0, hits: 2 }, n: { jump: 0.11, spin: 0, hits: 1 },
+    b: { jump: 0.03, spin: 1, hits: 1 }, r: { jump: 0.015, spin: 0, hits: 1 },
+    q: { jump: 0.07, spin: 2, hits: 1 }, k: { jump: 0.02, spin: 0, hits: 2 }
+  };
+  const part = (k, a, b) => Math.min(Math.max((k - a) / (b - a), 0), 1);
+
+  function fight(attacker, victim, square) {
+    const style = styles[attacker.userData.code[1]];
+    const from = attacker.position.clone(), to = new THREE.Vector3();
+    place({ position: to }, square, attacker.userData.y);
+    const hitAt = victim.position.clone();
+    const dir = hitAt.clone().sub(from).setY(0).normalize();
+    const side = new THREE.Vector3().crossVectors(UP, dir);
+    const near = hitAt.clone().addScaledVector(dir, -S * 0.75).setY(from.y);
+    const q0 = attacker.quaternion.clone(), v0 = victim.quaternion.clone();
+    const turn = (axis, angle) => new THREE.Quaternion().setFromAxisAngle(axis, angle);
+    pieces.remove(victim);
+    scene.add(victim);
+    const sparks = Array.from({ length: 18 }, (_, i) => {
+      const m = new THREE.Mesh(sparkGeo, sparkMats[i % 3]);
+      const a = i / 18 * Math.PI * 2;
+      m.userData.v = new THREE.Vector3(Math.cos(a) * S, S * (0.4 + Math.random()), Math.sin(a) * S);
+      m.visible = false;
+      scene.add(m);
+      return m;
+    });
+    let impact = false;
+
+    const end = () => {
+      if (!battle) return;
+      battle = null;
+      window.battleUntil = 0;
+      attacker.position.copy(to);
+      attacker.quaternion.copy(q0);
+      attacker.userData.busy = false;
+      scene.position.set(0, 0, 0);
+      scene.remove(victim, ...sparks);
+    };
+    const step = k => {
+      if (!battle) return;
+      // 1) yaqinlashish
+      const walk = part(k, 0, 0.3);
+      attacker.position.lerpVectors(from, near, walk);
+      attacker.position.y += Math.sin(Math.PI * walk) * style.jump;
+      attacker.quaternion.copy(q0);
+      // 2) zarbalar: orqaga tortilib, oldinga tashlanadi
+      const strike = part(k, 0.3, 0.6);
+      if (strike > 0 && strike < 1) {
+        const wave = Math.sin(strike * Math.PI * 2 * style.hits);
+        attacker.position.addScaledVector(dir, wave < 0 ? S * 0.6 * -wave : -S * 0.3 * wave);
+        attacker.position.y += S * 0.5 * Math.max(wave, 0);
+        attacker.quaternion.premultiply(turn(side, -0.45 * wave))
+          .premultiply(turn(UP, strike * Math.PI * 2 * style.spin));
+      }
+      // 3) zarba tegdi: raqib uchib ketadi, uchqun sachraydi
+      const fly = part(k, 0.55, 0.95);
+      if (fly > 0) {
+        if (!impact) { impact = true; tg?.HapticFeedback?.impactOccurred("heavy"); }
+        victim.position.copy(hitAt).addScaledVector(dir, S * 1.8 * fly);
+        victim.position.y += Math.sin(Math.PI * fly) * S * 1.2;
+        victim.quaternion.copy(v0).premultiply(turn(side, fly * Math.PI * 1.5));
+        victim.scale.setScalar(victim.userData.size * (1 - part(fly, 0.6, 1)));
+        const shake = Math.max(1 - fly * 3, 0) * S * 0.12;
+        scene.position.set(Math.sin(k * 300) * shake, 0, Math.cos(k * 370) * shake);
+        for (const m of sparks) {
+          m.visible = fly < 0.7;
+          m.position.copy(hitAt).addScaledVector(m.userData.v, fly * 1.6);
+          m.position.y += S * 0.5 - fly * fly * S * 2;
+          m.scale.setScalar(Math.max(1 - fly / 0.7, 0));
+        }
+      }
+      // 4) g‘olib katakni egallaydi
+      const settle = part(k, 0.65, 0.9);
+      if (settle > 0) attacker.position.lerpVectors(near, to, settle);
+    };
+
+    victim.userData.size = victim.scale.x;
+    attacker.userData.busy = true;
+    battle = { end, fen: state.fen };
+    const ms = 1500;
+    if (renderer.domElement.style.display !== "none") window.battleUntil = performance.now() + ms;
+    animate(step, end, ms, false);
+  }
+
   function sync() {
     if (!state) return;
+    // jang tugamasdan yangi yurish kelsa, darhol yakunlaymiz
+    if (battle && battle.fen !== state.fen) battle.end();
     const want = {};
     state.fen.split(" ")[0].split("/").forEach((row, r) => {
       let file = 0;
@@ -157,7 +250,19 @@ new GLTFLoader().load("chess.glb", gltf => {
       }
       next[sq] = obj;
     }
-    // urilgan donalar kichrayib yo‘qoladi
+    // bitta dona yurib, raqib donasini olgan bo‘lsa, jang boshlanadi
+    const lost = Object.entries(free);
+    const movers = Object.entries(next).filter(([sq, obj]) => onBoard[sq] !== obj);
+    if (lost.length === 1 && movers.length === 1) {
+      const [at, victim] = lost[0], [sq, obj] = movers[0];
+      const enemy = victim.userData.code[0] !== obj.userData.code[0];
+      // o‘tib ketayotgan piyoda urilsa, katak boshqa bo‘ladi
+      if (enemy && (at === sq || (obj.userData.code[1] === "p" && at[0] === sq[0]))) {
+        fight(obj, victim, sq);
+        delete free[at];
+      }
+    }
+    // boshqa hollarda yo‘qolgan donalar kichrayib ketadi
     for (const obj of Object.values(free)) {
       pieces.remove(obj);
       scene.add(obj);
@@ -166,7 +271,8 @@ new GLTFLoader().load("chess.glb", gltf => {
     }
     onBoard = next;
     for (const [sq, obj] of Object.entries(next)) {
-      const { code, y, turn } = obj.userData;
+      const { code, y, turn, busy } = obj.userData;
+      if (busy) continue;
       glide(obj, sq, y + (sq === selected ? 0.014 : 0), code[1] === "n" ? 0.05 : 0);
       // mot bo‘lganda shoh yiqiladi
       const fallen = state.mate && code === state.turn + "k";
