@@ -75,6 +75,18 @@ export class Room extends DurableObject {
     return (await this.ctx.storage.get("sh")) || { board: shStart(), turn: 1 };
   }
 
+  async swap() {
+    const seats = (await this.ctx.storage.get("seats")) || [];
+    const w = await this.ctx.storage.get("p:w"), b = await this.ctx.storage.get("p:b");
+    await this.ctx.storage.put("seats", seats.reverse());
+    await this.ctx.storage.put("p:w", b || { name: "", photo: "" });
+    await this.ctx.storage.put("p:b", w || { name: "", photo: "" });
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment();
+      if (a.color) ws.serializeAttachment({ ...a, color: a.color === "w" ? "b" : "w" });
+    }
+  }
+
   async profiles() {
     return { w: await this.ctx.storage.get("p:b"), b: await this.ctx.storage.get("p:w") };
   }
@@ -101,6 +113,7 @@ export class Room extends DurableObject {
       // o‘yin tugagan bo‘lsa darhol, aks holda raqib ham rozi bo‘lsa
       const over = !shMoves(game.board, game.turn).length;
       const agreed = game.rematch && game.rematch !== color;
+      if (over || agreed) await this.swap();
       await this.ctx.storage.put("sh", over || agreed ? { board: shStart(), turn: 1 } : { ...game, rematch: color });
       return this.broadcastSh();
     }
@@ -152,7 +165,10 @@ export class Room extends DurableObject {
     try { data = JSON.parse(text); } catch { return; }
     if (data?.restart) {
       const asked = await this.ctx.storage.get("rematch");
-      if (game.isGameOver() || (asked && asked !== color)) await this.ctx.storage.delete(["moves", "rematch"]);
+      if (game.isGameOver() || (asked && asked !== color)) {
+        await this.swap();
+        await this.ctx.storage.delete(["moves", "rematch"]);
+      }
       else await this.ctx.storage.put("rematch", color);
       return this.broadcast();
     }
