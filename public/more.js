@@ -4,7 +4,7 @@ import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.0.0/+esm";
 const css = document.createElement("style");
 css.textContent = `
 .act{margin:2px!important;min-height:36px!important;padding:6px 10px!important;font-size:13px!important}
-canvas{margin:-8% auto!important}
+canvas{margin:0 auto!important}
 #modal{position:fixed;inset:0;z-index:9;display:none;overflow:auto;background:#c5d1cb;padding:16px}
 .mini{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,360px);margin:12px auto}
 .mini button{aspect-ratio:1;min-width:0;border:0;padding:0;font-size:min(8vw,32px);line-height:1}
