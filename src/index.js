@@ -175,7 +175,8 @@ export class Room extends DurableObject {
     if (color !== game.turn() || game.isGameOver()) return;
     try {
       const { from, to } = data;
-      const move = game.move({ from, to, promotion: "q" });
+      const promotion = ["q", "r", "b", "n"].includes(data.promotion) ? data.promotion : "q";
+      const move = game.move({ from, to, promotion });
       const moves = (await this.ctx.storage.get("moves")) || [];
       moves.push(move.san);
       await this.ctx.storage.put("moves", moves);
