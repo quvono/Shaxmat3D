@@ -36,6 +36,9 @@ function show() {
 }
 
 function reply() {
+  // urish animatsiyasi tugashini kutamiz
+  const wait = (window.battleUntil || 0) - performance.now();
+  if (wait > 0) { timer = setTimeout(reply, wait + 200); return; }
   let best, top = -Infinity;
   for (const m of game.moves({ verbose: true })) {
     game.move(m);
