@@ -55,7 +55,7 @@ function track(now) {
   if (!emptied.length && !filled.length) return;
   const captured = Object.keys(now).length < Object.keys(prev).length;
   // ko‘p katak o‘zgarsa, bu yangi o‘yin
-  if (emptied.length > 2 || filled.length > 2 || !filled.length) last = [];
+  if (state.fen.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/") || emptied.length > 2 || filled.length > 2 || !filled.length) last = [];
   else {
     const to = filled.find(s => now[s].toLowerCase() === "k") || filled[0];
     const from = emptied.find(s => prev[s] === now[to]) ||
