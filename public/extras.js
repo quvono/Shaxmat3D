@@ -22,6 +22,7 @@ addEventListener("pointerdown", () => {
   audio.resume();
 });
 function beep(freq, ms, delay = 0) {
+  try { if (localStorage.mute) return; } catch {}
   if (!audio) return;
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
   o.frequency.value = freq;
@@ -32,7 +33,8 @@ function beep(freq, ms, delay = 0) {
   o.stop(t + ms / 1000);
 }
 function signal(captured) {
-  const haptic = tg?.HapticFeedback;
+  let haptic = tg?.HapticFeedback;
+  try { if (localStorage.novib) haptic = null; } catch {}
   if (state.mate) { beep(520, 200); beep(390, 200, 0.2); beep(260, 400, 0.4); haptic?.notificationOccurred("error"); }
   else if (state.check) { beep(880, 120); beep(880, 120, 0.16); haptic?.notificationOccurred("warning"); }
   else if (captured) { beep(220, 160); haptic?.impactOccurred("heavy"); }

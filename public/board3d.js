@@ -189,7 +189,7 @@ new GLTFLoader().load("chess.glb", gltf => {
       // 3) zarba tegdi: raqib uchib ketadi, uchqun sachraydi
       const fly = part(k, 0.55, 0.95);
       if (fly > 0) {
-        if (!impact) { impact = true; tg?.HapticFeedback?.impactOccurred("heavy"); }
+        if (!impact) { impact = true; try { if (!localStorage.novib) tg?.HapticFeedback?.impactOccurred("heavy"); } catch {} }
         victim.position.copy(hitAt).addScaledVector(dir, S * 1.8 * fly);
         victim.position.y += Math.sin(Math.PI * fly) * S * 1.2;
         victim.quaternion.copy(v0).premultiply(turn(side, fly * Math.PI * 1.5));
