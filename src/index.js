@@ -2,10 +2,21 @@ import { DurableObject } from "cloudflare:workers";
 import { Chess } from "chess.js";
 import { moves as shMoves, apply as shApply, start as shStart } from "../public/draughts.js";
 
+import { verify, record, getStats, internal, nameOf, setName, getLeaders } from "./stats.js";
+
 export default {
-  fetch(req, env) {
+  async fetch(req, env) {
     const url = new URL(req.url);
     const room = url.searchParams.get("room");
+    if (url.pathname === "/leaders") {
+      if (!await verify(req.headers.get("Authorization"), env.BOT_TOKEN)) return new Response("Tasdiqlanmadi", { status: 401 });
+      return Response.json(await getLeaders(env));
+    }
+    if (url.pathname === "/stats") {
+      const uid = await verify(req.headers.get("Authorization"), env.BOT_TOKEN);
+      if (!uid) return new Response("Tasdiqlanmadi", { status: 401 });
+      return Response.json(await getStats(env, uid));
+    }
     if (url.pathname === "/match") {
       // tasodifiy raqib: har bir o‘yin uchun bitta navbat
       // bir xil o‘yin va vaqtni tanlaganlar uchrashadi
@@ -24,6 +35,8 @@ export default {
 
 export class Room extends DurableObject {
   async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith("/internal/")) return internal(this.ctx.storage, url);
     if (req.headers.get("Upgrade") !== "websocket") return new Response("WebSocket kerak", { status: 426 });
     const params = new URL(req.url).searchParams;
     const id = params.get("id");
@@ -83,6 +96,10 @@ export class Room extends DurableObject {
     const seats = (await this.ctx.storage.get("seats")) || [];
     const w = await this.ctx.storage.get("p:w"), b = await this.ctx.storage.get("p:b");
     await this.ctx.storage.put("seats", seats.reverse());
+    const uw = await this.ctx.storage.get("u:w"), ub = await this.ctx.storage.get("u:b");
+    await this.ctx.storage.delete(["u:w", "u:b", "rated"]);
+    if (ub) await this.ctx.storage.put("u:w", ub);
+    if (uw) await this.ctx.storage.put("u:b", uw);
     await this.ctx.storage.put("p:w", b || { name: "", photo: "" });
     await this.ctx.storage.put("p:b", w || { name: "", photo: "" });
     for (const ws of this.ctx.getWebSockets()) {
@@ -148,7 +165,30 @@ export class Room extends DurableObject {
     return { min: c.min, w: this.left(c, "w"), b: this.left(c, "b"), running: c.at ? c.turn : null, flag: c.flag, started };
   }
 
+  // o‘yin tugagan bo‘lsa, natija bir marta yoziladi
+  async rate(sh) {
+    if (await this.ctx.storage.get("rated")) return;
+    const white = await this.ctx.storage.get("u:w"), black = await this.ctx.storage.get("u:b");
+    if (!white || !black || white === black) return;
+    const c = await this.clock();
+    let score = c.flag ? (c.flag === "w" ? 0 : 1) : null;
+    if (sh) {
+      const game = await this.loadSh();
+      if (!game.prev) return;
+      if (score === null && !shMoves(game.board, game.turn).length) score = game.turn === 1 ? 0 : 1;
+    } else {
+      const game = await this.load();
+      if (game.history().length < 2) return;
+      if (score === null) score = game.isCheckmate() ? (game.turn() === "w" ? 0 : 1) : game.isDraw() ? 0.5 : null;
+    }
+    if (score === null) return;
+    await this.ctx.storage.put("rated", true);
+    try { await record(this.env, sh ? "sh" : "chess", white, black, score); }
+    catch (e) { console.error("statistika yozilmadi", e); }
+  }
+
   async broadcastSh(gone) {
+    await this.rate(true);
     const opp = await this.profiles();
     const c = await this.clock();
     const game = await this.loadSh();
@@ -217,6 +257,7 @@ export class Room extends DurableObject {
 
   async broadcast(gone) {
     if (this.ctx.getWebSockets().some(ws => ws.deserializeAttachment().sh)) return this.broadcastSh();
+    await this.rate(false);
     const game = await this.load();
     const seats = (await this.ctx.storage.get("seats")) || [];
     const rematch = (await this.ctx.storage.get("rematch")) || null;
@@ -242,6 +283,16 @@ export class Room extends DurableObject {
     // suhbat: faqat ikki o‘yinchiga yuboriladi, saqlanmaydi
     let message;
     try { message = JSON.parse(text); } catch { return; }
+    if (typeof message?.auth === "string") {
+      const uid = color && await verify(message.auth, this.env.BOT_TOKEN);
+      if (uid) {
+        await this.ctx.storage.put("u:" + color, uid);
+        await setName(this.env, uid, nameOf(message.auth));
+      }
+      return;
+    }
+    // hisoblangan o‘yinda yurish qaytarilmaydi
+    if (message?.undo && await this.ctx.storage.get("rated")) return;
     if (typeof message?.chat === "string") {
       const chat = message.chat.trim().slice(0, 200);
       if (!color || !chat) return;
