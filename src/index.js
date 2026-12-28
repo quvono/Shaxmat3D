@@ -8,7 +8,8 @@ export default {
     const room = url.searchParams.get("room");
     if (url.pathname === "/match") {
       // tasodifiy raqib: har bir o‘yin uchun bitta navbat
-      const lobby = url.searchParams.get("game") === "sh" ? "lobby:sh" : "lobby";
+      // bir xil o‘yin va vaqtni tanlaganlar uchrashadi
+      const lobby = (url.searchParams.get("game") === "sh" ? "lobby:sh" : "lobby") + ":" + (url.searchParams.get("clock") || "10");
       return env.ROOM.get(env.ROOM.idFromName(lobby)).fetch(req);
     }
     if (url.pathname === "/ws" && /^[a-z0-9]{6,20}$/.test(room || ""))
@@ -35,6 +36,9 @@ export class Room extends DurableObject {
       await this.ctx.storage.put("seats", seats);
     }
     const seat = seats.indexOf(id);
+    const min = Number(params.get("clock"));
+    if (seat >= 0 && [1, 3, 5, 10, 15].includes(min) && !(await this.ctx.storage.get("clock")))
+      await this.ctx.storage.put("clock", { min, w: min * 60000, b: min * 60000, at: null, turn: "w", flag: null, sh: params.get("game") === "sh" });
     if (seat >= 0) {
       // raqibga ko‘rsatiladigan ism va rasm
       const photo = params.get("photo") || "";
@@ -165,7 +169,7 @@ export class Room extends DurableObject {
     try { data = JSON.parse(text); } catch { return; }
     const c = await this.clock();
     c.sh = true;
-    if ([0, 5, 10].includes(data?.clock)) {
+    if ([0, 1, 3, 5, 10, 15].includes(data?.clock)) {
       if (game.prev || game.last?.length) return;
       await this.setClock(data.clock, true);
       return this.broadcastSh();
@@ -254,7 +258,7 @@ export class Room extends DurableObject {
     try { data = JSON.parse(text); } catch { return; }
     const c = await this.clock();
     c.sh = false;
-    if ([0, 5, 10].includes(data?.clock)) {
+    if ([0, 1, 3, 5, 10, 15].includes(data?.clock)) {
       if (game.history().length) return;
       await this.setClock(data.clock, false);
       return this.broadcast();
