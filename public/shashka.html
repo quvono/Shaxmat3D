@@ -24,6 +24,7 @@
 <button class="act" id="bot">Bot bilan</button>
 <button class="act" id="two">Ikki kishi</button>
 <button class="act" id="undo">↩ Qaytarish</button>
+<button class="act" id="timer" hidden>⏱ 10 daqiqa</button>
 <button class="act" id="rematch" hidden>🔁 Qayta o‘ynash</button>
 <button class="act" id="find">🎲 Raqib qidirish</button>
 <button class="act" id="friend">Do‘stni taklif qilish</button>
@@ -33,7 +34,7 @@
 import { moves, apply, search, start } from "./draughts.js";
 const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand(); tg?.setHeaderColor?.("#c5d1cb"); tg?.setBackgroundColor?.("#c5d1cb");
 let board, turn, vsBot = true, picked = [], timer, me = 1, prevColor = -1;
-let last = [], past = [], ask = false, canUndo = false, rematch = null, opp = null;
+let last = [], past = [], ask = false, canUndo = false, rematch = null, opp = null, away = false, clock = null;
 // onlayn o‘yin
 const BOT = "Shaxmat3D_bot";
 const rand = () => Math.random().toString(36).slice(2, 10);
@@ -60,13 +61,13 @@ function reset(bot) {
 }
 function online(code) {
   leave(); room = code; vsBot = false; picked = []; you = 0; players = 0;
-  board = start(); turn = 1; last = []; ask = canUndo = false; rematch = null; opp = null; draw();
+  board = start(); turn = 1; last = []; ask = canUndo = false; rematch = null; opp = null; away = false; clock = null; draw();
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?game=sh&room=${room}&id=${id}${window.myQuery}`);
   ws.onmessage = e => {
     const s = JSON.parse(e.data);
     if (s.turn !== turn) tg?.HapticFeedback?.impactOccurred("light");
     ({ board, turn, you, players } = s); picked = [];
-    last = s.last || []; ask = !!s.ask; canUndo = !!s.prev; rematch = s.rematch || null; opp = s.opp || null; draw();
+    last = s.last || []; ask = !!s.ask; canUndo = !!s.prev; rematch = s.rematch || null; opp = s.opp || null; away = !!s.away; clock = s.clock || null; draw();
   };
   ws.onclose = () => { status.textContent = "Aloqa uzildi, qayta ulanmoqda..."; timer = setTimeout(online, 2000, code); };
 }
@@ -124,9 +125,12 @@ function draw() {
   const again = document.getElementById("rematch");
   again.hidden = !(room && you && players === 2);
   again.textContent = !rematch ? "🔁 Qayta o‘ynash" : rematch === (you === 1 ? "w" : "b") ? "So‘rov yuborildi" : "🔁 Rozi bo‘lish";
-  showPlayers(room ? (you && players === 2 ? opp || {} : null) : { name: vsBot ? "Bot" : "Raqib" },
-    !list.length || (room && (players < 2 || !you)) ? null : turn === (room ? you : me) ? "me" : "opp");
-  status.textContent = room && players < 2 ? "Do‘stingizni kutyapmiz" : !list.length ? (turn === 1 ? "Qoralar yutdi" : "Oqlar yutdi") :
+  showPlayers(room ? (you && players === 2 ? (away ? { ...opp, name: (opp?.name || "Raqib") + " · aloqada emas" } : opp || {}) : null) : { name: vsBot ? "Bot" : "Raqib" },
+    !list.length || (room && clock?.flag) || (room && (players < 2 || !you)) ? null : turn === (room ? you : me) ? "me" : "opp");
+  showClock(room && you && players === 2 ? clock : null, you === -1 ? "b" : "w");
+  const flag = room && clock?.flag;
+  if (flag) document.getElementById("undo").disabled = true;
+  status.textContent = flag ? "Vaqt tugadi: " + (flag === "w" ? "qoralar" : "oqlar") + " yutdi" : room && players < 2 ? "Do‘stingizni kutyapmiz" : !list.length ? (turn === 1 ? "Qoralar yutdi" : "Oqlar yutdi") :
     (turn === 1 ? "Oqlar yuradi" : "Qoralar yuradi") + (list[0].caps.length ? " (urish majburiy)" : "") +
     (room ? (turn === you ? " · siz" : you ? " · raqib" : " · tomoshabin") : "");
 }
@@ -138,6 +142,7 @@ document.getElementById("undo").onclick = () => {
   do s = past.pop(); while (vsBot && s.turn !== me && past.length);
   ({ board, turn, last } = s); picked = []; draw();
 };
+document.getElementById("timer").onclick = () => ws.send(JSON.stringify({ clock: nextClock() }));
 document.getElementById("rematch").onclick = () => ws.send(JSON.stringify({ restart: true }));
 document.getElementById("bot").onclick = () => reset(true);
 document.getElementById("two").onclick = () => reset(false);

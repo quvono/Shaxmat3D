@@ -23,6 +23,8 @@
 <div id="board"></div>
 <button class="act" id="find">🎲 Raqib qidirish</button>
 <button class="act" id="invite">Do‘stni taklif qilish</button>
+<button class="act" id="timer" hidden>⏱ 10 daqiqa</button>
+<button class="act" id="undo">↩ Qaytarish</button>
 <button class="act" id="rematch" hidden>🔁 Qayta o‘ynash</button>
 <button class="act" id="again">Yangi o‘yin</button>
 <script src="profile.js"></script>
@@ -43,7 +45,11 @@ const statusEl = document.getElementById("status");
 
 function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?room=${room}&id=${id}${window.myQuery}`);
-  ws.onmessage = e => { state = JSON.parse(e.data); selected = null; draw(); };
+  ws.onmessage = e => {
+    const data = JSON.parse(e.data);
+    if (data.chat) return dispatchEvent(new CustomEvent("chat", { detail: data.chat }));
+    state = data; selected = null; draw();
+  };
   ws.onclose = () => { statusEl.textContent = "Aloqa uzildi, qayta ulanmoqda..."; setTimeout(connect, 2000); };
 }
 
@@ -99,9 +105,19 @@ function draw() {
   rematch.hidden = !(ws instanceof WebSocket && state.you && state.players === 2);
   rematch.textContent = !state.rematch ? "🔁 Qayta o‘ynash" : state.rematch === state.you ? "So‘rov yuborildi" : "🔁 Rozi bo‘lish";
   const online = ws instanceof WebSocket;
-  showPlayers(!online ? { name: "Bot" } : state.you && state.players === 2 ? state.opp || {} : null,
-    state.mate || state.draw || state.players < 2 || !state.you ? null : state.turn === state.you ? "me" : "opp");
-  statusEl.textContent =
+  const undo = document.getElementById("undo");
+  // onlaynda raqib rozi bo‘lsagina qaytariladi
+  undo.textContent = !state.ask ? "↩ Qaytarish" : state.ask === state.you ? "So‘rov yuborildi" : "↩ Rozi bo‘lish";
+  undo.disabled = !state.canUndo || (online && (!state.you || (state.ask ? state.ask === state.you : state.turn === state.you)));
+  undo.style.opacity = undo.disabled ? 0.5 : 1;
+  const away = state.away ? { ...state.opp, name: (state.opp?.name || "Raqib") + " · aloqada emas" } : state.opp || {};
+  showPlayers(!online ? { name: "Bot" } : state.you && state.players === 2 ? away : null,
+    state.mate || state.draw || state.clock?.flag || state.players < 2 || !state.you ? null : state.turn === state.you ? "me" : "opp");
+  const ready = online && state.you && state.players === 2;
+  showClock(ready ? state.clock : null, state.you);
+  const flag = online && state.clock?.flag;
+  if (flag) { undo.disabled = true; undo.style.opacity = 0.5; }
+  statusEl.textContent = flag ? "Vaqt tugadi: " + (flag === "w" ? "qoralar" : "oqlar") + " yutdi" :
     state.mate ? (state.turn === state.you ? "Mot. Siz yutqazdingiz" : state.you ? "Mot. Siz yutdingiz!" : "Mot") :
     state.draw ? "Durang" :
     state.players < 2 ? "Do‘stingizni kutyapmiz" :
@@ -114,6 +130,8 @@ document.getElementById("invite").onclick = () => {
   const share = "https://t.me/share/url?url=" + encodeURIComponent(link) + "&text=" + encodeURIComponent("Shaxmat o‘ynaymizmi?");
   tg?.initData ? tg.openTelegramLink(share) : window.open(share);
 };
+document.getElementById("timer").onclick = () => ws.send(JSON.stringify({ clock: nextClock() }));
+document.getElementById("undo").onclick = () => ws.send(JSON.stringify({ undo: true }));
 document.getElementById("rematch").onclick = () => ws.send(JSON.stringify({ restart: true }));
 document.getElementById("again").onclick = () => { location.search = "?room=" + rand(); };
 // tasodifiy raqib qidirish
@@ -133,5 +151,6 @@ connect();
 <script type="module" src="board3d.js"></script>
 <script type="module" src="extras.js"></script>
 <script type="module" src="more.js"></script>
+<script type="module" src="nav.js"></script>
 </body>
 </html>
