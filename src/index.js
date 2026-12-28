@@ -91,14 +91,68 @@ export class Room extends DurableObject {
     return { w: await this.ctx.storage.get("p:b"), b: await this.ctx.storage.get("p:w") };
   }
 
-  async broadcastSh() {
+  // shu rangdagi o‘yinchi hozir ulanganmi
+  online(color, gone) {
+    return this.ctx.getWebSockets().some(ws =>
+      ws !== gone && ws.readyState !== 2 && ws.readyState !== 3 && ws.deserializeAttachment().color === color);
+  }
+
+  async webSocketClose(ws) {
+    const { lobby, sh } = ws.deserializeAttachment();
+    if (!lobby) await (sh ? this.broadcastSh(ws) : this.broadcast(ws));
+  }
+
+  // Soat: vaqtni faqat server hisoblaydi
+  async clock() {
+    return (await this.ctx.storage.get("clock")) || { min: 10, w: 600000, b: 600000, at: null, turn: "w", flag: null };
+  }
+
+  left(c, color) {
+    return Math.max(0, c[color] - (c.at && c.turn === color ? Date.now() - c.at : 0));
+  }
+
+  async run(c, turn, running) {
+    c.turn = turn;
+    c.at = c.min && running ? Date.now() : null;
+    await this.ctx.storage.put("clock", c);
+    if (c.at) await this.ctx.storage.setAlarm(c.at + c[turn]);
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  // vaqt tugagan bo‘lsa belgilaydi
+  async expired(c) {
+    if (c.flag) return true;
+    if (!c.at || this.left(c, c.turn) > 0) return false;
+    c[c.turn] = 0;
+    c.flag = c.turn;
+    await this.run(c, c.turn, false);
+    await (c.sh ? this.broadcastSh() : this.broadcast());
+    return true;
+  }
+
+  async alarm() {
+    const c = await this.clock();
+    if (c.at && !(await this.expired(c))) await this.ctx.storage.setAlarm(c.at + c[c.turn]);
+  }
+
+  async setClock(min, sh) {
+    const c = { min, w: min * 60000, b: min * 60000, at: null, turn: "w", flag: null, sh };
+    await this.run(c, "w", false);
+  }
+
+  view(c, started) {
+    return { min: c.min, w: this.left(c, "w"), b: this.left(c, "b"), running: c.at ? c.turn : null, flag: c.flag, started };
+  }
+
+  async broadcastSh(gone) {
     const opp = await this.profiles();
+    const c = await this.clock();
     const game = await this.loadSh();
     const seats = (await this.ctx.storage.get("seats")) || [];
     for (const ws of this.ctx.getWebSockets()) {
       const { color } = ws.deserializeAttachment();
       try {
-        ws.send(JSON.stringify({ ...game, opp: opp[color], players: seats.length, you: color === "w" ? 1 : color === "b" ? -1 : 0 }));
+        ws.send(JSON.stringify({ ...game, clock: this.view(c, !!(game.prev || game.last?.length)), opp: opp[color], away: !this.online(color === "w" ? "b" : "w", gone), players: seats.length, you: color === "w" ? 1 : color === "b" ? -1 : 0 }));
       } catch {}
     }
   }
@@ -109,20 +163,37 @@ export class Room extends DurableObject {
     if (seats.length < 2 || !color) return;
     let data;
     try { data = JSON.parse(text); } catch { return; }
+    const c = await this.clock();
+    c.sh = true;
+    if ([0, 5, 10].includes(data?.clock)) {
+      if (game.prev || game.last?.length) return;
+      await this.setClock(data.clock, true);
+      return this.broadcastSh();
+    }
+    const flagged = await this.expired(c);
     if (data?.restart) {
       // o‘yin tugagan bo‘lsa darhol, aks holda raqib ham rozi bo‘lsa
-      const over = !shMoves(game.board, game.turn).length;
+      const over = flagged || !shMoves(game.board, game.turn).length;
       const agreed = game.rematch && game.rematch !== color;
-      if (over || agreed) await this.swap();
+      if (over || agreed) {
+        await this.swap();
+        await this.setClock(c.min, true);
+      }
       await this.ctx.storage.put("sh", over || agreed ? { board: shStart(), turn: 1 } : { ...game, rematch: color });
       return this.broadcastSh();
     }
+    if (flagged) return;
     if (data?.undo) {
       if (!game.prev) return;
       // yurgan o‘yinchi so‘raydi, raqibi rozi bo‘ladi
       const mover = game.prev.turn === 1 ? "w" : "b";
       if (color === mover) await this.ctx.storage.put("sh", { ...game, ask: true });
-      else if (game.ask && (color === "w" || color === "b")) await this.ctx.storage.put("sh", game.prev);
+      else if (game.ask && (color === "w" || color === "b")) {
+        await this.ctx.storage.put("sh", game.prev);
+        c[c.turn] = this.left(c, c.turn);
+        // boshlang‘ich holatga qaytilsa, soat to‘xtaydi
+        await this.run(c, game.prev.turn === 1 ? "w" : "b", !!game.prev.last?.length);
+      }
       else return;
       return this.broadcastSh();
     }
@@ -130,22 +201,29 @@ export class Room extends DurableObject {
     if (color !== (game.turn === 1 ? "w" : "b")) return;
     const move = shMoves(game.board, game.turn).find(m => String(m.path) === path);
     if (!move) return;
+    const after = shApply(game.board, move);
+    c[color] = this.left(c, color);
+    await this.run(c, color === "w" ? "b" : "w", shMoves(after, -game.turn).length > 0);
     await this.ctx.storage.put("sh", {
-      board: shApply(game.board, move), turn: -game.turn, last: move.path,
+      board: after, turn: -game.turn, last: move.path,
       prev: { board: game.board, turn: game.turn, last: game.last || [] }
     });
     await this.broadcastSh();
   }
 
-  async broadcast() {
+  async broadcast(gone) {
     if (this.ctx.getWebSockets().some(ws => ws.deserializeAttachment().sh)) return this.broadcastSh();
     const game = await this.load();
     const seats = (await this.ctx.storage.get("seats")) || [];
     const rematch = (await this.ctx.storage.get("rematch")) || null;
     const opp = await this.profiles();
+    const ask = (await this.ctx.storage.get("undo")) || null;
+    const c = await this.clock();
     for (const ws of this.ctx.getWebSockets()) {
+      const { color } = ws.deserializeAttachment();
       try {
         ws.send(JSON.stringify({
+          clock: this.view(c, game.history().length > 0), ask, canUndo: game.history().length > 0, away: !this.online(color === "w" ? "b" : "w", gone),
           opp: opp[ws.deserializeAttachment().color], rematch, fen: game.fen(), turn: game.turn(), players: seats.length,
           you: ws.deserializeAttachment().color,
           check: game.inCheck(), mate: game.isCheckmate(), draw: game.isDraw()
@@ -157,17 +235,52 @@ export class Room extends DurableObject {
   async webSocketMessage(ws, text) {
     const { color, sh, lobby } = ws.deserializeAttachment();
     if (lobby) return;
+    // suhbat: faqat ikki o‘yinchiga yuboriladi, saqlanmaydi
+    let message;
+    try { message = JSON.parse(text); } catch { return; }
+    if (typeof message?.chat === "string") {
+      const chat = message.chat.trim().slice(0, 200);
+      if (!color || !chat) return;
+      const out = JSON.stringify({ chat: { from: color, text: chat } });
+      for (const other of this.ctx.getWebSockets())
+        if (other.deserializeAttachment().color) try { other.send(out); } catch {}
+      return;
+    }
     if (sh) return this.moveSh(color, text);
     const game = await this.load();
     const seats = (await this.ctx.storage.get("seats")) || [];
     if (seats.length < 2 || !color) return;
     let data;
     try { data = JSON.parse(text); } catch { return; }
+    const c = await this.clock();
+    c.sh = false;
+    if ([0, 5, 10].includes(data?.clock)) {
+      if (game.history().length) return;
+      await this.setClock(data.clock, false);
+      return this.broadcast();
+    }
+    const flagged = await this.expired(c);
+    if (flagged && !data?.restart) return;
+    if (data?.undo) {
+      // oxirgi yurgan o‘yinchi so‘raydi, raqibi rozi bo‘ladi
+      const moves = (await this.ctx.storage.get("moves")) || [];
+      if (!moves.length) return;
+      const asked = await this.ctx.storage.get("undo");
+      if (color !== game.turn()) await this.ctx.storage.put("undo", color);
+      else if (asked && asked !== color) {
+        await this.ctx.storage.put("moves", moves.slice(0, -1));
+        await this.ctx.storage.delete("undo");
+        c[c.turn] = this.left(c, c.turn);
+        await this.run(c, game.turn() === "w" ? "b" : "w", moves.length > 1);
+      } else return;
+      return this.broadcast();
+    }
     if (data?.restart) {
       const asked = await this.ctx.storage.get("rematch");
-      if (game.isGameOver() || (asked && asked !== color)) {
+      if (flagged || game.isGameOver() || (asked && asked !== color)) {
         await this.swap();
-        await this.ctx.storage.delete(["moves", "rematch"]);
+        await this.setClock(c.min, false);
+        await this.ctx.storage.delete(["moves", "rematch", "undo"]);
       }
       else await this.ctx.storage.put("rematch", color);
       return this.broadcast();
@@ -180,7 +293,9 @@ export class Room extends DurableObject {
       const moves = (await this.ctx.storage.get("moves")) || [];
       moves.push(move.san);
       await this.ctx.storage.put("moves", moves);
-      await this.ctx.storage.delete("rematch");
+      await this.ctx.storage.delete(["rematch", "undo"]);
+      c[color] = this.left(c, color);
+      await this.run(c, game.turn(), !game.isGameOver());
     } catch { return; }
     await this.broadcast();
   }
