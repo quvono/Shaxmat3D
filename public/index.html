@@ -2,7 +2,7 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Shaxmat va Shashka</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
@@ -18,33 +18,91 @@
 })();
 </script>
 <style>
-  body{margin:0;padding:24px 16px;background:#c5d1cb;color:#111;font:16px system-ui,sans-serif;text-align:center}
-  #me{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600}
-  #me img{width:56px;height:56px;border-radius:50%;object-fit:cover}
-  button{display:block;width:100%;max-width:360px;margin:16px auto;padding:28px;border:0;border-radius:16px;background:#e3b23c;color:#111;font-size:24px;font-weight:600}
+  body{margin:0;padding:12px 12px calc(84px + env(safe-area-inset-bottom,0px));background:#1f2925;color:#f1efe8;font:16px system-ui,sans-serif;max-width:480px;margin-inline:auto}
+  button{border:2px solid transparent;border-radius:14px;background:#2d3a35;color:inherit;font:600 16px system-ui,sans-serif;padding:12px 4px}
+  .row{display:flex;gap:8px;margin:12px 0}
+  .row button{flex:1;min-width:0}
+  .row button.on{border-color:#e3b23c;background:#3b3a28}
+  #play{width:100%;background:#e3b23c;color:#111;font-size:22px;padding:18px;margin-top:8px}
+  .me{display:flex;align-items:center;gap:12px;font-weight:700}
+  .me img,.me b{width:52px;height:52px;border-radius:14px;object-fit:cover;flex:none;display:grid;place-items:center;background:#e3b23c;color:#111}
+  nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#161d1a;padding-bottom:env(safe-area-inset-bottom,0px)}
+  nav button{flex:1;border-radius:0;background:none;font-size:13px}
+  nav button.on{color:#e3b23c}
 </style>
 </head>
 <body>
-<div id="me"></div>
-<h2>O‘yinni tanlang</h2>
-<button id="chess">♟&#xFE0E; Shaxmat</button>
-<button id="draughts">⛂ Shashka</button>
+<div class="me" id="me"></div>
+<section id="home">
+  <div class="row" data-key="game"><button data-v="shaxmat">♟&#xFE0E; Shaxmat</button><button data-v="shashka">⛂ Shashka</button></div>
+  <div class="row" data-key="mode"><button data-v="online">🌐 Online</button><button data-v="friend">👥 Do‘st bilan</button><button data-v="ai">🤖 AI bilan</button></div>
+  <div class="row" data-key="clock" id="clocks"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5">5</button><button data-v="10">10</button><button data-v="15">15</button></div>
+  <div class="row" data-key="level" id="levels"><button data-v="Oson">Oson</button><button data-v="O‘rta">O‘rta</button><button data-v="Qiyin">Qiyin</button><button data-v="Grossmeyster">Ustoz</button></div>
+  <button id="play">⚡ O‘ynash</button>
+</section>
+<section id="profile" hidden>
+  <div class="row"><button data-off="mute">Ovoz</button><button data-off="novib">Tebranish</button></div>
+</section>
+<nav>
+  <button id="tabPuzzle">🧩<br>Masalalar</button>
+  <button id="tabHome" class="on">🎮<br>O‘ynash</button>
+  <button id="tabProfile">👤<br>Profil</button>
+</nav>
 <script>
 const tg = window.Telegram?.WebApp; tg?.ready(); tg?.expand();
-tg?.setHeaderColor?.("#c5d1cb"); tg?.setBackgroundColor?.("#c5d1cb");
+tg?.setHeaderColor?.("#1f2925"); tg?.setBackgroundColor?.("#1f2925");
+const $ = id => document.getElementById(id);
+const load = key => { try { return localStorage[key]; } catch {} };
+const save = (key, v) => { try { localStorage[key] = v; } catch {} };
+
 const user = tg?.initDataUnsafe?.user;
-if (user) {
-  const me = document.getElementById("me");
-  if (user.photo_url) {
-    const img = document.createElement("img");
-    img.alt = ""; img.onerror = () => img.remove(); img.src = user.photo_url;
-    me.append(img);
-  }
-  me.append([user.first_name, user.last_name].filter(Boolean).join(" "));
+const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ") || "O‘yinchi";
+let avatar = document.createElement("b");
+avatar.textContent = [...name][0].toUpperCase();
+if (user?.photo_url) {
+  const letter = avatar;
+  avatar = document.createElement("img");
+  avatar.alt = ""; avatar.onerror = () => avatar.replaceWith(letter); avatar.src = user.photo_url;
 }
+$("me").append(avatar, name);
+
+const pick = { game: load("game") || "shaxmat", mode: load("mode") || "online", clock: load("clock") || "10", level: load("level") || "O‘rta" };
+function paint() {
+  for (const row of document.querySelectorAll("[data-key]"))
+    for (const b of row.children) b.className = b.dataset.v === pick[row.dataset.key] ? "on" : "";
+  $("clocks").hidden = pick.mode === "ai";
+  $("clocks").style.display = pick.mode === "ai" ? "none" : "";
+  const levels = pick.mode === "ai" && pick.game === "shaxmat";
+  $("levels").style.display = levels ? "" : "none";
+  $("play").textContent = pick.mode === "online" ? "⚡ Tezkor o‘yin" : pick.mode === "friend" ? "👥 Do‘stni chaqirish" : "🤖 O‘ynash";
+  for (const b of document.querySelectorAll("[data-off]"))
+    b.textContent = (b.dataset.off === "mute" ? "Ovoz: " : "Tebranish: ") + (load(b.dataset.off) ? "o‘chiq" : "yoniq");
+}
+for (const row of document.querySelectorAll("[data-key]"))
+  row.onclick = e => {
+    const v = e.target.dataset.v;
+    if (!v) return;
+    pick[row.dataset.key] = v; save(row.dataset.key, v); paint();
+  };
+for (const b of document.querySelectorAll("[data-off]"))
+  b.onclick = () => { save(b.dataset.off, load(b.dataset.off) ? "" : "1"); paint(); };
+
 const go = url => { location.href = url + location.hash; };
-document.getElementById("chess").onclick = () => go("shaxmat.html?room=" + Math.random().toString(36).slice(2, 10));
-document.getElementById("draughts").onclick = () => go("shashka.html?new");
+const rand = () => Math.random().toString(36).slice(2, 10);
+$("play").onclick = () => {
+  const page = pick.game + ".html";
+  if (pick.mode === "online") go(`${page}?new&room=${rand()}&quick=1&clock=${pick.clock}`);
+  else if (pick.mode === "friend") go(`${page}?room=${rand()}&invite=1&clock=${pick.clock}`);
+  else go(pick.game === "shashka" ? page + "?new" : `${page}?room=${rand()}&ai=${encodeURIComponent(pick.level)}`);
+};
+$("tabPuzzle").onclick = () => go(`shaxmat.html?room=${rand()}&puzzle=1`);
+const tab = profile => {
+  $("profile").hidden = !profile; $("home").hidden = profile;
+  $("tabProfile").className = profile ? "on" : ""; $("tabHome").className = profile ? "" : "on";
+};
+$("tabHome").onclick = () => tab(false);
+$("tabProfile").onclick = () => tab(true);
+paint();
 </script>
 </body>
 </html>

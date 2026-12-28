@@ -68,7 +68,7 @@
     tick();
   };
   // 10 → 5 → soatsiz
-  window.nextClock = () => ({ 10: 5, 5: 0, 0: 10 })[clock?.min ?? 10];
+  window.nextClock = () => ({ 15: 10, 10: 5, 5: 3, 3: 1, 1: 0, 0: 15 })[clock?.min ?? 10];
   // turn: "me", "opp" yoki null
   window.showPlayers = (opp, turn) => {
     top(opp && { name: opp.name || "Raqib", photo: opp.photo || "" }, turn === "opp");

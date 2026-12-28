@@ -244,3 +244,14 @@ const tidy = () => {
 new MutationObserver(tidy).observe(document.body, { childList: true, subtree: true });
 tidy();
 if (state) window.draw();
+{
+  const q = new URLSearchParams(location.search);
+  const named = text => [...document.querySelectorAll("button")].find(b => b.textContent.includes(text));
+  if (q.has("quick")) document.getElementById("find").click();
+  if (q.has("invite")) document.getElementById("invite").click();
+  if (q.has("ai")) named(q.get("ai"))?.click();
+  if (q.has("puzzle")) named("🧩 Masala")?.click();
+  // sahifa yangilansa, amal takrorlanmaydi
+  for (const key of ["invite", "ai", "puzzle", "quick"]) q.delete(key);
+  history.replaceState(null, "", "?" + q + location.hash);
+}

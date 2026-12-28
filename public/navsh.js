@@ -139,3 +139,8 @@ window.shTidy = () => {
 };
 new MutationObserver(window.shTidy).observe(get("find"), { childList: true });
 window.shTidy();
+const q = new URLSearchParams(location.search);
+if (q.has("quick")) get("find").click();
+if (q.has("invite")) get("friend").click();
+for (const key of ["invite", "quick"]) q.delete(key);
+history.replaceState(null, "", "?" + q + location.hash);

@@ -44,7 +44,7 @@ const board = document.getElementById("board");
 const statusEl = document.getElementById("status");
 
 function connect() {
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?room=${room}&id=${id}${window.myQuery}`);
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?room=${room}&id=${id}&clock=${new URLSearchParams(location.search).get("clock") || ""}${window.myQuery}`);
   ws.onmessage = e => {
     const data = JSON.parse(e.data);
     if (data.chat) return dispatchEvent(new CustomEvent("chat", { detail: data.chat }));
@@ -140,9 +140,9 @@ let finder;
 const idle = () => { finder = null; find.textContent = "🎲 Raqib qidirish"; };
 find.onclick = () => {
   if (finder) { finder.onclose = null; finder.close(); return idle(); }
-  finder = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/match?id=${id}`);
+  finder = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/match?id=${id}&clock=${new URLSearchParams(location.search).get("clock") || ""}`);
   find.textContent = "Qidirilmoqda... (bekor qilish)";
-  finder.onmessage = e => { const { room: code } = JSON.parse(e.data); finder.onclose = null; idle(); location.finder = "?room=" + code; };
+  finder.onmessage = e => { const { room: code } = JSON.parse(e.data); finder.onclose = null; idle(); location.search = "?room=" + code + "&clock=" + (new URLSearchParams(location.search).get("clock") || ""); };
   finder.onclose = idle;
 };
 connect();
