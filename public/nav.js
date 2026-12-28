@@ -38,6 +38,13 @@ const page = part => {
 const close = () => { menu.style.display = "none"; page(main); };
 const online = () => ws instanceof WebSocket;
 
+const press = id => { close(); document.getElementById(id).click(); };
+entry("Raqib qidirish", main, () => press("find"));
+entry("Do‘stni taklif qilish", main, () => press("invite"));
+entry("Yurishni qaytarish", main, () => {
+  if (document.getElementById("undo").disabled) info.textContent = "Hozir qaytarib bo‘lmaydi.";
+  else press("undo");
+});
 entry("Yangi o‘yin", main, () => { close(); document.getElementById("again").click(); });
 entry("Match-revansh", main, () => {
   if (!online()) { close(); document.getElementById("again").click(); }
@@ -220,4 +227,20 @@ addEventListener("chat", e => {
   log.scrollTop = log.scrollHeight;
   if (from !== state.you && chat.style.display === "none") chatName.textContent = "Yangi xabar ●";
 });
+// sahifada faqat hozir kerak bo‘lgan tugmalar qoladi
+const tidy = () => {
+  const get = id => document.getElementById(id);
+  const see = (b, on) => { if (b) b.style.display = on ? "" : "none"; };
+  see(get("invite"), false);
+  see(get("again"), false);
+  const dim = [...document.querySelectorAll("button.act")].find(b => b.textContent === "2D" || b.textContent === "3D");
+  see(dim, false);
+  see(dim?.nextElementSibling, false);
+  see(get("find"), get("find").textContent.startsWith("Qidir"));
+  see(get("undo"), get("undo").textContent.includes("Rozi"));
+  const over = state && (state.mate || state.draw || state.clock?.flag);
+  see(get("rematch"), over || get("rematch").textContent.includes("Rozi"));
+};
+new MutationObserver(tidy).observe(document.body, { childList: true, subtree: true });
+tidy();
 if (state) window.draw();

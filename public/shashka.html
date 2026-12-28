@@ -65,6 +65,7 @@ function online(code) {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?game=sh&room=${room}&id=${id}${window.myQuery}`);
   ws.onmessage = e => {
     const s = JSON.parse(e.data);
+    if (s.chat) return dispatchEvent(new CustomEvent("chat", { detail: s.chat }));
     if (s.turn !== turn) tg?.HapticFeedback?.impactOccurred("light");
     ({ board, turn, you, players } = s); picked = [];
     last = s.last || []; ask = !!s.ask; canUndo = !!s.prev; rematch = s.rematch || null; opp = s.opp || null; away = !!s.away; clock = s.clock || null; draw();
@@ -76,7 +77,7 @@ function play(m) {
   past.push({ board, turn, last });
   last = m.path;
   board = apply(board, m); turn = -turn; picked = [];
-  tg?.HapticFeedback?.impactOccurred(m.caps.length ? "heavy" : "light");
+  !localStorage.novib && tg?.HapticFeedback?.impactOccurred(m.caps.length ? "heavy" : "light");
   draw();
   if (vsBot && turn !== me) timer = setTimeout(botMove, 400);
 }
@@ -88,12 +89,25 @@ function botMove() {
   }
   if (choice) play(choice);
 }
+// ko‘rilgan holatlar: view === null bo‘lsa, hozirgisi
+let hist = [], view = null;
+function remember() {
+  const key = board.join() + turn;
+  if (hist.at(-1)?.key === key) return;
+  view = null;
+  // faqat yurish qaytarilganda (1–2 yurish) tarix qisqaradi
+  const back = [2, 3].find(n => hist.at(-n)?.key === key);
+  if (back) return hist.length -= back - 1;
+  if (String(board) === String(start())) hist = [];
+  hist.push({ key, board: board.slice(), turn, last });
+}
 function draw() {
+  remember();
   const list = moves(board, turn);
   const open = list.filter(m => picked.every((x, i) => m.path[i] === x));
   const targets = picked.length ? open.map(m => m.path[picked.length]) : [];
   // ko‘p urishda dona oraliq katakda ko‘rinadi
-  const shown = board.slice();
+  const shown = (view === null ? board : hist[view].board).slice();
   if (picked.length > 1) { shown[picked.at(-1)] = shown[picked[0]]; shown[picked[0]] = 0; }
   el.innerHTML = "";
   const order = [...shown.keys()];
@@ -102,10 +116,11 @@ function draw() {
     const p = shown[i];
     const sq = document.createElement("button");
     sq.className = "sq" + (((i >> 3) + (i & 7)) % 2 ? " dark" : "") +
-      (last.includes(i) ? " last" : "") +
+      ((view === null ? last : hist[view].last).includes(i) ? " last" : "") +
       (picked.at(-1) === i ? " sel" : targets.includes(i) ? " hint" : "");
     if (p) sq.innerHTML = `<span class="p ${p > 0 ? "w" : "b"}">${Math.abs(p) === 2 ? "♛" : ""}</span>`;
     sq.onclick = () => {
+      if (view !== null) { view = null; return draw(); }
       if (vsBot && turn !== me) return;
       if (room && (players < 2 || turn !== you)) return;
       if (targets.includes(i)) {
@@ -133,6 +148,8 @@ function draw() {
   status.textContent = flag ? "Vaqt tugadi: " + (flag === "w" ? "qoralar" : "oqlar") + " yutdi" : room && players < 2 ? "Do‘stingizni kutyapmiz" : !list.length ? (turn === 1 ? "Qoralar yutdi" : "Oqlar yutdi") :
     (turn === 1 ? "Oqlar yuradi" : "Qoralar yuradi") + (list[0].caps.length ? " (urish majburiy)" : "") +
     (room ? (turn === you ? " · siz" : you ? " · raqib" : " · tomoshabin") : "");
+  if (view !== null) status.textContent = `Ko‘rish: ${view} / ${hist.length - 1}`;
+  window.shTidy?.();
 }
 document.getElementById("undo").onclick = () => {
   if (room) return ws.send(JSON.stringify({ undo: true }));
@@ -164,11 +181,30 @@ find.onclick = () => {
   finder.onmessage = e => { const { room: code } = JSON.parse(e.data); finder.onclose = null; idle(); online(code); };
   finder.onclose = idle;
 };
+// pastki panel uchun
+window.sh = {
+  get info() {
+    return { hist, online: !!room, you, players, room, bot: vsBot,
+      over: !moves(board, turn).length || !!(room && clock?.flag), link: tg?.initData ? `https://t.me/${BOT}?startapp=d_${room}` : `${location.origin}/shashka.html?room=${room}` };
+  },
+  send(data) {
+    if (ws?.readyState !== 1) return false;
+    ws.send(JSON.stringify(data));
+    return true;
+  },
+  step(d) {
+    const end = hist.length - 1, i = Math.min(Math.max((view ?? end) + d, 0), end);
+    view = i === end ? null : i;
+    picked = [];
+    draw();
+  }
+};
 const param = tg?.initDataUnsafe?.start_param || "";
 const query = new URLSearchParams(location.search);
 // bosh sahifadan kirilganda eski taklif qayta ochilmaydi
 const code = query.get("room") || (!query.has("new") && param.startsWith("d_") ? param.slice(2) : null);
 code ? online(code) : reset(true);
 </script>
+<script type="module" src="navsh.js"></script>
 </body>
 </html>
