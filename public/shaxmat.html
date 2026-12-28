@@ -45,6 +45,7 @@ const statusEl = document.getElementById("status");
 
 function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?room=${room}&id=${id}&clock=${new URLSearchParams(location.search).get("clock") || ""}${window.myQuery}`);
+  ws.onopen = () => { if (tg?.initData) ws.send(JSON.stringify({ auth: tg.initData })); };
   ws.onmessage = e => {
     const data = JSON.parse(e.data);
     if (data.chat) return dispatchEvent(new CustomEvent("chat", { detail: data.chat }));

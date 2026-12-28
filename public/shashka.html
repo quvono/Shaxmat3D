@@ -63,6 +63,8 @@ function online(code) {
   leave(); room = code; vsBot = false; picked = []; you = 0; players = 0;
   board = start(); turn = 1; last = []; ask = canUndo = false; rematch = null; opp = null; away = false; clock = null; draw();
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?game=sh&room=${room}&id=${id}&clock=${new URLSearchParams(location.search).get("clock") || ""}${window.myQuery}`);
+  const socket = ws;
+  ws.onopen = () => { if (tg?.initData) socket.send(JSON.stringify({ auth: tg.initData })); };
   ws.onmessage = e => {
     const s = JSON.parse(e.data);
     if (s.chat) return dispatchEvent(new CustomEvent("chat", { detail: s.chat }));

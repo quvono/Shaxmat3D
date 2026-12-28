@@ -26,6 +26,8 @@
   #play{width:100%;background:#e3b23c;color:#111;font-size:22px;padding:18px;margin-top:8px}
   .me{display:flex;align-items:center;gap:12px;font-weight:700}
   .me img,.me b{width:52px;height:52px;border-radius:14px;object-fit:cover;flex:none;display:grid;place-items:center;background:#e3b23c;color:#111}
+  .card{background:#2d3a35;border-radius:14px;padding:14px;margin:12px 0}
+  .card div{display:flex;justify-content:space-between;text-align:center;margin-top:8px}
   nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#161d1a;padding-bottom:env(safe-area-inset-bottom,0px)}
   nav button{flex:1;border-radius:0;background:none;font-size:13px}
   nav button.on{color:#e3b23c}
@@ -41,6 +43,8 @@
   <button id="play">⚡ O‘ynash</button>
 </section>
 <section id="profile" hidden>
+  <div id="stats"></div>
+  <div id="leaders"></div>
   <div class="row"><button data-off="mute">Ovoz</button><button data-off="novib">Tebranish</button></div>
 </section>
 <nav>
@@ -101,7 +105,58 @@ const tab = profile => {
   $("tabProfile").className = profile ? "on" : ""; $("tabHome").className = profile ? "" : "on";
 };
 $("tabHome").onclick = () => tab(false);
-$("tabProfile").onclick = () => tab(true);
+// statistika serverdan keladi: faqat tasdiqlangan onlayn o‘yinlar hisoblanadi
+async function stats() {
+  const box = $("stats");
+  box.textContent = "Yuklanmoqda...";
+  try {
+    const res = await fetch("/stats", { headers: { Authorization: tg?.initData || "" } });
+    if (res.status === 401) { box.textContent = "Statistika faqat Telegram boti ichida ko‘rinadi. Ilovani yopib qayta oching."; return; }
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    box.textContent = "";
+    for (const [key, title] of [["chess", "♟\uFE0E Shaxmat"], ["sh", "⛂ Shashka"]]) {
+      const s = data[key], games = s.win + s.draw + s.loss;
+      const card = document.createElement("section");
+      card.className = "card";
+      const head = document.createElement("strong");
+      head.textContent = `${title}: Elo ${s.elo}`;
+      const row = document.createElement("div");
+      for (const [label, value] of [["O‘yinlar", games], ["G‘alaba", s.win], ["Durang", s.draw], ["Mag‘lubiyat", s.loss], ["Foiz", games ? Math.round(100 * s.win / games) + "%" : "—"]]) {
+        const cell = document.createElement("span");
+        cell.append(String(value), document.createElement("br"), label);
+        row.append(cell);
+      }
+      card.append(head, row);
+      box.append(card);
+    }
+  } catch { box.textContent = "Statistikani yuklab bo‘lmadi."; }
+}
+async function leaders() {
+  const box = $("leaders");
+  box.textContent = "";
+  try {
+    const res = await fetch("/leaders", { headers: { Authorization: tg?.initData || "" } });
+    if (!res.ok) return;
+    const data = await res.json();
+    for (const [key, title] of [["chess", "🏆 Shaxmat reytingi"], ["sh", "🏆 Shashka reytingi"]]) {
+      const card = document.createElement("section");
+      card.className = "card";
+      const head = document.createElement("strong");
+      head.textContent = title;
+      card.append(head);
+      if (!data[key].length) card.append(Object.assign(document.createElement("p"), { textContent: "Hali natija yo‘q." }));
+      data[key].forEach((p, i) => {
+        const row = document.createElement("div");
+        row.append(Object.assign(document.createElement("span"), { textContent: `${i + 1}. ${p.name}` }),
+          Object.assign(document.createElement("b"), { textContent: p.elo }));
+        card.append(row);
+      });
+      box.append(card);
+    }
+  } catch {}
+}
+$("tabProfile").onclick = () => { tab(true); stats(); leaders(); };
 paint();
 </script>
 </body>
